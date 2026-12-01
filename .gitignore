@@ -1,0 +1,6 @@
+.build/
+build/
+local.mk
+.DS_Store
+.swiftpm/
+docs/raw.png
