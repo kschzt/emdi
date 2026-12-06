@@ -12,7 +12,8 @@ enum Template {
     static let renderer = Renderer()
 
     static func page(body: String, base: URL?) -> String {
-        Page.html(body: body, base: base, css: renderer.css)
+        // Let the document fill the resizable window; Quick Look keeps its reading width.
+        Page.html(body: body, base: base, css: renderer.css + ":root { --measure: none; }")
     }
 
     /// Runs in an isolated content world (page JS is disabled).
