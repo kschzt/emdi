@@ -22,9 +22,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 860, height: 960),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
-        window.titlebarAppearsTransparent = true
         window.backgroundColor = Template.background
         window.minSize = NSSize(width: 360, height: 240)
         window.tabbingMode = .preferred
@@ -84,9 +83,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
     @objc func showFindBar(_ sender: Any?) {
         guard let window, let content = window.contentView else { return }
         if findBar.isHidden {
-            let top = content.bounds.height - window.contentLayoutRect.height  // titlebar height
-            findBar.setFrameOrigin(NSPoint(x: content.bounds.width - findBar.frame.width - 14,
-                                           y: content.bounds.height - top - findBar.frame.height - 8))
+            findBar.setFrameOrigin(NSPoint(x: content.bounds.maxX - findBar.frame.width - 14,
+                                           y: content.bounds.maxY - findBar.frame.height - 8))
             findBar.isHidden = false
         }
         window.makeFirstResponder(findBar.field)
