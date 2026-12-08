@@ -16,6 +16,7 @@ let package = Package(
                 .product(name: "cmark-gfm-extensions", package: "swift-cmark"),
             ]
         ),
+        .testTarget(name: "EmdiCoreTests", dependencies: ["EmdiCore"]),
         .executableTarget(name: "emdi", dependencies: ["EmdiCore"]),
         // Quick Look preview extension: entry point is NSExtensionMain, not main().
         .executableTarget(

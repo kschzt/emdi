@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""An optional local relay. No model calls, shell execution, or transcript storage."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import socket
+import sys
+import shutil
+import time
+import uuid
+
+
+def main():
+    os.umask(0o077)
+    directory = Path.home() / 'Library/Application Support/emdi/standing-seat'
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if directory.is_symlink() or directory.stat().st_uid != os.getuid() or directory.stat().st_mode & 0o077:
+        sys.exit('The relay directory must be private to your user.')
+    os.chdir(directory)  # Relative Unix socket name also works with long home paths.
+    args = sys.argv[1:]
+    if args == ['listen']:
+        with open('listener.lock', 'a') as lock, socket.socket(socket.AF_UNIX) as server:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                sys.exit('A listener is already running.')
+            sock = Path('listener.sock')
+            sock.unlink(missing_ok=True)
+            server.bind(str(sock)); server.listen(4)
+            try:
+                while True:
+                    client, _ = server.accept()
+                    with client:
+                        client.settimeout(4)
+                        try:
+                            # Only the request ID goes over the socket. The sending process
+                            # owns the private request directory for the duration of this turn.
+                            token = client.makefile('rb').readline(40).decode().strip()
+                            if uuid.UUID(token).hex != token:
+                                continue
+                            event = json.loads((Path(token) / 'request').read_text())
+                            print(json.dumps({'id': token, 'request': event}), flush=True)
+                            client.sendall(b'queued\n')
+                        except (ValueError, OSError):
+                            continue
+            finally:
+                sock.unlink(missing_ok=True)
+    elif len(args) == 2 and args[0] == 'reply':
+        token = args[1]
+        if uuid.UUID(token).hex != token or not Path(token, 'request').is_file():
+            sys.exit('No active request with that ID.')
+        answer = sys.stdin.read().strip()
+        if not answer:
+            sys.exit('Supply the answer or edit summary on stdin.')
+        target = Path(token)
+        (target / 'answer.tmp').write_text(answer)
+        os.replace(target / 'answer.tmp', target / 'answer')
+    elif not args:
+        obj = json.load(sys.stdin)
+        token = uuid.uuid4().hex
+        # Put each request in its own directory, removed after a reply or timeout.
+        with socket.socket(socket.AF_UNIX) as client:
+            path = Path(token)
+            path.mkdir(mode=0o700)
+            try:
+                (path / 'request').write_text(json.dumps(obj))
+                client.settimeout(5)
+                try:
+                    client.connect('listener.sock')
+                except OSError:
+                    print('Standing seat is offline. Nothing was sent.', file=sys.stderr)
+                    return 69  # Custom Script contract: definitely not sent; safe to offer retry.
+                client.sendall((token + '\n').encode()); client.shutdown(socket.SHUT_WR)
+                if client.makefile('rb').readline() != b'queued\n':
+                    sys.exit('No receipt. Check the standing session before resending.')
+                for _ in range(300):
+                    if (path / 'answer').exists():
+                        print((path / 'answer').read_text()); return 0
+                    time.sleep(.5)
+                print('Sent to the standing seat. No reply yet; check the session before resending.')
+            finally:
+                shutil.rmtree(path)
+    else:
+        sys.exit('Usage: standing-seat [listen | reply REQUEST_ID]')
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        pass

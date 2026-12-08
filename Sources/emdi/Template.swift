@@ -28,8 +28,26 @@ enum Template {
       }
     }
     function emdiSet(html) {
-      document.getElementById('content').innerHTML = html;
+      const article = document.getElementById('content');
+      // When an edit above the viewport changes layout, preserve the paragraph the
+      // reader is looking at, not just the old pixel offset. Don't guess between duplicates.
+      const selector = 'p,td,th,li,h1,h2,h3,h4,h5,h6,pre';
+      let pin = null;
+      if (scrollY > 0) {
+        for (const y of [16, 48, 96, innerHeight / 3]) {
+          const el = document.elementFromPoint(innerWidth / 2, y)?.closest(selector);
+          if (el && article.contains(el)) {
+            pin = { tag: el.localName, text: el.textContent, top: el.getBoundingClientRect().top };
+            break;
+          }
+        }
+      }
+      article.innerHTML = html;
       emdiDecorate();
+      if (pin) {
+        const hits = [...article.querySelectorAll(pin.tag)].filter(el => el.textContent === pin.text);
+        if (hits.length === 1) scrollBy(0, hits[0].getBoundingClientRect().top - pin.top);
+      }
     }
 
     // ---- find: all matches via the CSS Custom Highlight API, current one emphasized

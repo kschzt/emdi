@@ -26,14 +26,14 @@ public final class Highlighter {
     // cmark-gfm emits <pre><code class="language-x">…escaped text…</code></pre>.
     private static let glue = #"""
     function emdiHighlightHTML(html) {
-      return html.replace(/<pre><code class="language-([^"\s]+)">([\s\S]*?)<\/code><\/pre>/g,
-        function (whole, lang, code) {
+      return html.replace(/(<pre(?: data-sourcepos="[0-9:-]+")?>)<code class="language-([^"\s]+)">([\s\S]*?)<\/code><\/pre>/g,
+        function (whole, pre, lang, code) {
           if (!hljs.getLanguage(lang)) return whole;
           var text = code.replace(/&lt;/g, '<').replace(/&gt;/g, '>')
                          .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
           try {
             var out = hljs.highlight(text, { language: lang, ignoreIllegals: true }).value;
-            return '<pre><code class="hljs language-' + lang + '">' + out + '</code></pre>';
+            return pre + '<code class="hljs language-' + lang + '">' + out + '</code></pre>';
           } catch (e) { return whole; }
         });
     }
@@ -50,8 +50,8 @@ public final class Renderer {
         highlighter = Highlighter(highlightJS: Page.resource("highlight.min", "js", in: bundle))
     }
 
-    public func fragment(_ markdown: String) -> String {
-        let html = Markdown.html(markdown)
+    public func fragment(_ markdown: String, sourcePositions: Bool = false) -> String {
+        let html = Markdown.html(markdown, sourcePositions: sourcePositions)
         return highlighter?(html) ?? html
     }
 }

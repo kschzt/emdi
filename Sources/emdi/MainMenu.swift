@@ -3,6 +3,8 @@ import AppKit
 enum MainMenu {
     private static let recents = RecentsMenu()
 
+    private static let agents = AgentMenu()
+
     static func build() -> NSMenu {
         let main = NSMenu()
 
@@ -43,6 +45,13 @@ enum MainMenu {
             item("Print…", "printDocument:", "p"),
         ])
         _ = submenu("Edit", [
+            agents.item(),
+            item("Comment on Selection…", "commentOnSelection:", "m", [.command, .shift]),
+            item("Undo Revision", "undoRevision:", "z"),
+            item("Redo Revision", "redoRevision:", "z", [.command, .shift]),
+            .separator(),
+            item("Cut", "cut:", "x"),
+            item("Paste", "paste:", "v"),
             item("Copy", "copy:", "c"),
             item("Select All", "selectAll:", "a"),
             .separator(),
@@ -99,5 +108,38 @@ final class RecentsMenu: NSObject, NSMenuDelegate {
     @objc private func open(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
         NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, _ in }
+    }
+}
+
+extension Notification.Name {
+    static let commentAgentChanged = Notification.Name("emdi.commentAgentChanged")
+}
+
+private final class AgentMenu: NSObject {
+    func item() -> NSMenuItem {
+        let parent = NSMenuItem(title: "Comment Agent", action: nil, keyEquivalent: "")
+        let menu = NSMenu()
+        for (agent, title) in [(CommentAgent.off, "Off"), (.claude, "Claude Code"), (.codex, "Codex"), (.script, "Custom Script…")] {
+            let item = menu.addItem(withTitle: title, action: #selector(selectAgent(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = agent.rawValue
+            item.state = agent == CommentAgent.selected ? .on : .off
+        }
+        parent.submenu = menu
+        return parent
+    }
+
+    @objc private func selectAgent(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let agent = CommentAgent(rawValue: raw) else { return }
+        if agent == .script {
+            let chooser = NSOpenPanel()
+            chooser.message = "Choose an executable you trust. It receives the file path, selected passage, context and comment."
+            guard chooser.runModal() == .OK, let url = chooser.url else { return }
+            guard FileManager.default.isExecutableFile(atPath: url.path) else { NSSound.beep(); return }
+            UserDefaults.standard.set(url.path, forKey: "CommentScript")
+        }
+        CommentAgent.selected = agent
+        sender.menu?.items.forEach { $0.state = $0 === sender ? .on : .off }
+        NotificationCenter.default.post(name: .commentAgentChanged, object: nil)
     }
 }
