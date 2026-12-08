@@ -39,8 +39,6 @@ from pathlib import Path
 p = Path({str(doc)!r}); request = json.load(sys.stdin)
 assert Path(request['path']).resolve() == p.resolve()
 assert request['selection'] == 'Pending' and request['comment'] == {PROMPT!r}
-if not p.with_suffix('.retry').exists():
-    p.with_suffix('.retry').touch(); sys.exit('Recorder unavailable; please retry.')
 p.with_suffix('.received').touch()
 for _ in range(300):
     if p.with_suffix('.release').exists(): break
@@ -50,7 +48,7 @@ s = p.read_text(); assert s.count({OLD!r}) == 1
 p.write_text(s.replace({OLD!r}, {NEW!r}))
 print('Marked the returned recorder without changing the other two seals.')
 ''')
-        fake.chmod(0o700)
+        fake.chmod(0o600)  # exercise a known-not-sent failure before enabling it
         opts = ['-commentAgent', 'script', '-CommentScript', str(fake)]
     pid = sp.check_output([driver, 'launch', args.app.resolve(), doc, *opts, '-ApplePersistenceIgnoreState', 'YES', '-NSQuitAlwaysKeepsWindows', 'NO'], text=True).strip()
 
@@ -98,7 +96,7 @@ print('Marked the returned recorder without changing the other two seals.')
         click(action, dx=-110); ax(f'keystroke "{PROMPT}"'); word('Returned'); shot('composer')
         click(action)
         if not args.live:
-            word('Copy'); click(word('retry')); word('Returned'); click(word('Send'))
+            word('Copy'); fake.chmod(0o700); click(word('retry')); word('Returned'); click(word('Send'))
             until(doc.with_suffix('.received').exists, 'fake received selection')
             scroll(0); word('Observatory'); doc.with_suffix('.release').touch()
         until(lambda: doc.read_bytes() == expected, 'only middle cell changed', 185 if args.live else 12)
